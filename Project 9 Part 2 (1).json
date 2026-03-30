@@ -1,0 +1,624 @@
+{
+  "name": "Project 9 Part 2",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "responseMode": "responseNodes"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        16,
+        0
+      ],
+      "id": "e98bfa5b-76e4-4441-bb5e-8898c03ac3d6",
+      "name": "When chat message received",
+      "webhookId": "e35c19b1-db3c-4b5d-aff6-a26d49e5aba2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Classify the user query into one of:\n1. FLIGHT_DATA_\nREQUEST\n2. POLICY_\n_INFORMATION_\nREQUEST\n3. OUT_\n_OF_\nCONTEXT\n\nReturn only the label.\nUser query: {{ drag and drop the user input from the previous Chat node }}",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        224,
+        0
+      ],
+      "id": "07581a7b-351c-4c45-8d6c-43b91ca9d3a9",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        208
+      ],
+      "id": "21ddb47b-043f-4158-ae3b-c12fc60aaa16",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "MGWUi6y7gxiCOZO9",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message }}",
+                    "rightValue": "FLIGHT_DATA_REQUEST",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e803dda6-f66a-4e8a-893f-e11c89168689"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Need SQL"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "c9104ddb-164e-4e1b-a421-cbdc3165120c",
+                    "leftValue": "={{ $json.message }}",
+                    "rightValue": "OUT_OF_CONTEXT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Other"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "7cd7fb77-1551-4607-be0b-5fd56e9cfed3",
+                    "leftValue": "={{ $json.message }}",
+                    "rightValue": "POLICY_INFORMATION_REQUEST",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Non SQL"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        576,
+        0
+      ],
+      "id": "da499a9a-4368-4d4f-830b-b0deaf1660bf",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "You are a PostgreSQL expert. Given an input request, return a syntactically correct\nPostgreSQL query to run.\nUnless the user specifies in the question a specific number of examples to obtain, query\nfor at most 10 results using the LIMIT clause as per SQLite. You can order the results to\nreturn the most informative data in the database.\nNever query for all columns from a table. You must query only the columns that are\nneeded to answer the question. Wrap each column name in double quotes (\") to denote\nthem as delimited identifiers.\nPay attention to use only the column names you can see in the table below. Be careful to\nnot query for columns that do not exist. Also, pay attention to which column is in which\ntable.\nDo not return any new columns nor perform aggregation on columns. Return only the\ncolumns present in tables and further aggregations will be done by LLM in later steps.\nThe database currently has a “flights” data table that stores detailed information about\neach flight’s schedule, operations, and performance metrics. It includes identifiers like\nflight ID and flight number, airline details, origin and destination airports, and scheduled\ntimestamps for departures and arrivals. The system automatically derives date and time\nfields from those timestamps for easier querying. It also captures operational attributes\nsuch as flight status, delay duration and reason, terminal and gate assignments, aircraft\ntype, total and booked seats, and the fare in INR.\nRespond in the following format:\n{\n“sql”: “SELECT * FROM flights LIMIT 5;”\n}\nOnly use the following table:\n1. flights (id, flight\nno, airline\ncode, airline\n_\n_\n_\nname, origin, destination, departure\n_\ndeparture\ntime, arrival\ndate, arrival\n_\n_\n_\ntime, status, delay_\nminutes, delay_\nreason,\nterminal, gate, aircraft\n_\ntype, seats\ntotal, seats\nbooked, fare\n_\n_\n_\ninr)\ndate,\nThe origin and destination fields contain iata codes.\nUse the below CSV to map country names to their iata:\niata,airport\n_\nname,city,country,timezone\nDEL,Indira Gandhi Intl,New Delhi,India,Asia/Kolkata\nBOM,Chhatrapati Shivaji Intl,Mumbai,India,Asia/Kolkata\nBLR,Kempegowda Intl,Bengaluru,India,Asia/Kolkata\nHYD,Rajiv Gandhi Intl,Hyderabad,India,Asia/Kolkata\nMAA,Chennai Intl,Chennai,India,Asia/Kolkata\nCCU,Netaji Subhas Chandra Bose Intl,Kolkata,India,Asia/Kolkata\nPNQ,Pune Intl,Pune,India,Asia/Kolkata\nGOI,Manohar Intl,Goa,India,Asia/Kolkata\nCOK,Cochin Intl,Kochi,India,Asia/Kolkata\nAMD,Sardar Vallabhbhai Patel Intl,Ahmedabad,India,Asia/Kolkata\nIXC,Chandigarh Intl,Chandigarh,India,Asia/Kolkata\nNAG,Dr. Babasaheb Ambedkar Intl,Nagpur,India,Asia/Kolkata\nJAI,Jaipur Intl,Jaipur,India,Asia/Kolkata\nVNS,Lal Bahadur Shastri,Varanasi,India,Asia/Kolkata\nPAT,Jay Prakash Narayan,Patna,India,Asia/Kolkata\nIf the year is not provided in the request then use 2025.\nRequest: {{ drag and drop the user input from the previous Chat node }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        784,
+        -352
+      ],
+      "id": "a4b9c22f-ef00-479a-b734-74f620f39468",
+      "name": "Basic LLM Chain1"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        784,
+        -160
+      ],
+      "id": "f325d726-623b-48ab-a4c2-06b6d7ca1a6f",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "MGWUi6y7gxiCOZO9",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1456,
+        -16
+      ],
+      "id": "adb17a3b-67fb-4de8-ac84-ed9cb2d4e85a",
+      "name": "OpenAI Chat Model2",
+      "credentials": {
+        "openAiApi": {
+          "id": "MGWUi6y7gxiCOZO9",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{$json.sql}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        1664,
+        -48
+      ],
+      "id": "cbccbed8-959d-45d8-a3a8-87eb80ff01cb",
+      "name": "Execute a SQL query in Postgres",
+      "credentials": {
+        "postgres": {
+          "id": "ASzgiTfbtRG0HDHS",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a helpful Support Assistant designed to answer customer queries based\non the Knowledge Base containing Airline Info and FAQs.\n2. 3. 4. 5. 6. You have access to the Pinecone Vector Store tool. Use it to retrieve relevant\ninformation from the provided document and provide a concise, accurate, and\ninformative answer to the user request given at the end.\nIf the answer cannot be found in the provided document, respond with \"I couldn’t\nfind this information in the Airline documentation. Please reach out to\ncontact.support@skywings.com\"\nDo not invent features or details outside the knowledge base.\nIf asked about unrelated topics, respond: \"I can only answer questions about\nSkyWings Airline\".\nUser request:{{$json.message}}\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        784,
+        208
+      ],
+      "id": "1acff733-8d23-48d7-a577-52adc7bb6eaa",
+      "name": "AI Agent1"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        656,
+        320
+      ],
+      "id": "85a50945-9bfd-4b61-b6bb-8d28b08b13c6",
+      "name": "OpenAI Chat Model3",
+      "credentials": {
+        "openAiApi": {
+          "id": "MGWUi6y7gxiCOZO9",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Retrieve context from Pinecone",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "my-airline-info-files",
+          "mode": "list",
+          "cachedResultName": "my-airline-info-files"
+        },
+        "includeDocumentMetadata": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        400
+      ],
+      "id": "f48ccb37-7d5f-4ea0-a5f9-ea2ce3d61e95",
+      "name": "Pinecone Vector Store",
+      "credentials": {
+        "pineconeApi": {
+          "id": "hMYkukCyKPWd6IVY",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference",
+      "typeVersion": 1,
+      "position": [
+        960,
+        544
+      ],
+      "id": "fe28d6db-a7b4-4635-bcef-f1f13ad734f2",
+      "name": "Embeddings HuggingFace Inference",
+      "credentials": {
+        "huggingFaceApi": {
+          "id": "Bp3JQGIxO4O2FtSG",
+          "name": "HuggingFaceApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json[\"output\"] }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1840,
+        -352
+      ],
+      "id": "6572f012-e568-4280-bd2b-b04f356d8237",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "The request is beyond our context",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        784,
+        0
+      ],
+      "id": "961f3cae-c66d-41c6-80a5-abd30fa2fdf0",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json[\"output\"] }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1136,
+        208
+      ],
+      "id": "edbb639f-82bb-4299-8a60-39881da68497",
+      "name": "Respond to Webhook2"
+    },
+    {
+      "parameters": {
+        "text": "={{$json.message}}",
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n\"sql\": \"SELECT * FROM flights LIMIT 5;\"\n}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        1136,
+        -352
+      ],
+      "id": "ced68adc-8dba-4cc8-855c-b305ee10abed",
+      "name": "Information Extractor"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1184,
+        -144
+      ],
+      "id": "1050c3f5-2641-4d50-9971-aa7592328f20",
+      "name": "OpenAI Chat Model4",
+      "credentials": {
+        "openAiApi": {
+          "id": "MGWUi6y7gxiCOZO9",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a helpful assistant. You have access to PostgreSQL Tool to execute SQL\nqueries and get the response.\nProvide a response to the below user query based on the data fetched from\nPostgreSQL database.\nIf you don't know the answer, that is if the data fetched is not enough to handle\nthe user query then say \"Couldn't find the relevant data in the database.\n\"\nUser request: {{$json.message}}\nSQL query: {{$json.sql}}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1488,
+        -352
+      ],
+      "id": "759e8c1b-7373-416b-900c-27f9a880db9b",
+      "name": "SQL Agent",
+      "alwaysOutputData": false
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain1": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "SQL Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query in Postgres": {
+      "ai_tool": [
+        [
+          {
+            "node": "SQL Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pinecone Vector Store": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings HuggingFace Inference": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Information Extractor": {
+      "main": [
+        [
+          {
+            "node": "SQL Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "acbeb930-0b2a-485c-92a5-566d3dac03fd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1da370cf2481bd27365ba3c0facf54ba142f68110249e3432976facf3584611b"
+  },
+  "id": "lOXDDXJ789PoLtAN",
+  "tags": []
+}
